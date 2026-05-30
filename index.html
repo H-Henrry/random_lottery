@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>字母與自訂名單隨機抽籤與排序工具</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght=300;400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: radial-gradient(circle at 50% 50%, #1e1b4b 0%, #0f172a 100%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .glow-button {
+            position: relative;
+            transition: all 0.3s ease;
+        }
+        .glow-button::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: inherit;
+            box-shadow: 0 0 15px rgba(139, 92, 246, 0.6);
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        .glow-button:hover::after {
+            opacity: 1;
+        }
+        @keyframes shuffle-anim {
+            0% { transform: translateY(0) scale(1); }
+            50% { transform: translateY(-10px) scale(1.05); filter: brightness(1.2); }
+            100% { transform: translateY(0) scale(1); }
+        }
+        .shuffling {
+            animation: shuffle-anim 0.4s ease-in-out infinite;
+        }
+        /* Custom scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(139, 92, 246, 0.5);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(139, 92, 246, 0.8);
+        }
+    </style>
+</head>
+<body class="text-slate-100 p-4 md:p-8 flex flex-col items-center">
+
+    <div class="w-full max-w-5xl">
+        <!-- Header -->
+        <header class="text-center mb-8">
+            <h1 class="text-3xl md:text-5xl font-extrabold tracking-tight bg-clip-text text-transparent bg-gradient-to-r from-violet-400 via-fuchsia-400 to-indigo-400">
+                隨機抽籤與順序排序器
+            </h1>
+            <p class="text-slate-400 mt-2 text-sm md:text-base">
+                支援自訂人數、自動產生英文代號序列，並一鍵產生隨機順序與前 $N$ 位中籤者。
+            </p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <!-- Left Panel: Settings -->
+            <div class="lg:col-span-4 flex flex-col gap-6">
+                <!-- Config Card -->
+                <div class="glass-card rounded-2xl p-6 shadow-xl">
+                    <h2 class="text-xl font-bold mb-4 flex items-center gap-2 text-violet-400">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        參數設定
+                    </h2>
+
+                    <!-- Mode Select -->
+                    <div class="mb-4">
+                        <label class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">名單模式</label>
+                        <div class="grid grid-cols-2 gap-2 bg-slate-900/50 p-1 rounded-lg">
+                            <button id="mode-excel-btn" class="py-2 text-sm font-medium rounded-md transition-all bg-violet-600 text-white" onclick="switchMode('excel')">
+                                字母代號
+                            </button>
+                            <button id="mode-custom-btn" class="py-2 text-sm font-medium rounded-md transition-all text-slate-400 hover:text-slate-200" onclick="switchMode('custom')">
+                                自訂名單
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Excel inputs (Now called Letter generator settings) -->
+                    <div id="excel-settings-group" class="space-y-4">
+                        <div>
+                            <div class="flex justify-between items-center mb-1">
+                                <label for="total-count" class="text-sm font-medium text-slate-300">總人數 (1-1000)</label>
+                                <span id="excel-range-text" class="text-xs text-violet-400 font-mono">A ~ Z</span>
+                            </div>
+                            <input type="number" id="total-count" value="26" min="1" max="1000" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono" oninput="handleTotalCountChange()">
+                        </div>
+                    </div>
+
+                    <!-- Custom inputs -->
+                    <div id="custom-settings-group" class="space-y-4 hidden">
+                        <div>
+                            <label for="custom-list-input" class="block text-sm font-medium text-slate-300 mb-1">輸入名單（一行一名字）</label>
+                            <textarea id="custom-list-input" rows="6" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 text-sm focus:outline-none focus:ring-2 focus:ring-violet-500" placeholder="王小明&#10;李小華&#10;張大同" oninput="handleCustomInput()"></textarea>
+                            <div class="text-xs text-slate-400 mt-1 flex justify-between">
+                                <span>換行分隔</span>
+                                <span id="custom-count-preview">偵測到：0 人</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="border-slate-800 my-4">
+
+                    <!-- Draw count selection -->
+                    <div class="mb-6">
+                        <div class="flex justify-between items-center mb-1">
+                            <label for="draw-count" class="text-sm font-medium text-slate-300">自訂抽取人數 ($N$)</label>
+                            <span id="draw-max-indicator" class="text-xs text-slate-500">上限：26</span>
+                        </div>
+                        <input type="number" id="draw-count" value="5" min="1" max="26" class="w-full bg-slate-900/80 border border-slate-700 rounded-lg px-3 py-2 text-slate-100 focus:outline-none focus:ring-2 focus:ring-violet-500 font-mono" oninput="validateDrawCount()">
+                    </div>
+
+                    <!-- Control Buttons -->
+                    <div class="space-y-3">
+                        <button onclick="startLottery()" id="start-btn" class="glow-button w-full py-3 bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-bold rounded-xl shadow-lg flex items-center justify-center gap-2 transform active:scale-95 transition-all">
+                            <svg class="w-5 h-5 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                            開始隨機抽籤
+                        </button>
+                        <button onclick="resetAll()" class="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 font-medium rounded-xl border border-slate-700/50 transition-colors flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 15H18"/></svg>
+                            清除與重置
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Feedback Message (Custom Alert) -->
+                <div id="custom-message" class="hidden glass-card border-amber-500/30 bg-amber-500/10 text-amber-200 px-4 py-3 rounded-xl text-sm flex items-start gap-2">
+                    <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <span id="message-text"></span>
+                </div>
+            </div>
+
+            <!-- Right Panel: Display Area -->
+            <div class="lg:col-span-8 flex flex-col gap-6">
+                <!-- Top N Winners (Highlighted Area) -->
+                <div class="glass-card rounded-2xl p-6 shadow-xl border-violet-500/20 relative overflow-hidden">
+                    <div class="absolute top-0 right-0 w-64 h-64 bg-violet-600/10 rounded-full blur-3xl -z-10"></div>
+                    <div class="absolute bottom-0 left-0 w-64 h-64 bg-indigo-600/10 rounded-full blur-3xl -z-10"></div>
+
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-extrabold text-white flex items-center gap-2">
+                            <span class="p-1.5 bg-yellow-500/20 text-yellow-400 rounded-lg">
+                                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z"/></svg>
+                            </span>
+                            抽出前 <span id="winner-count-header" class="text-yellow-400 font-mono">5</span> 名
+                        </h2>
+                        <span id="status-badge" class="px-3 py-1 bg-slate-800 text-slate-400 rounded-full text-xs font-semibold uppercase tracking-wider">
+                            待抽籤
+                        </span>
+                    </div>
+
+                    <!-- Winners Grid -->
+                    <div id="winners-container" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-4 min-h-[120px] items-center justify-center">
+                        <!-- Placed dynamically via JS -->
+                        <div class="col-span-full text-center text-slate-500 py-8 italic">
+                            點擊左側「開始隨機抽籤」按鈕揭曉得獎者！
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Complete Randomized Sequence / Pool Preview -->
+                <div class="glass-card rounded-2xl p-6 shadow-xl">
+                    <div class="flex justify-between items-center mb-4">
+                        <h3 class="text-lg font-bold text-slate-200 flex items-center gap-2">
+                            <svg class="w-5 h-5 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                            <span id="sequence-title">目前名單總覽 ($N_{total} = 26$)</span>
+                        </h3>
+                        <span id="total-badge" class="text-xs px-2.5 py-1 bg-indigo-950/50 text-indigo-300 rounded-lg border border-indigo-500/20 font-mono">
+                            共 26 人
+                        </span>
+                    </div>
+
+                    <!-- Grid of all elements -->
+                    <div id="pool-container" class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-2 max-h-[350px] overflow-y-auto p-1">
+                        <!-- Populated by JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript logic -->
+    <script>
+        // State variables
+        let currentMode = 'excel'; // 'excel' (letters) or 'custom'
+        let currentList = []; // Array of strings {id, name}
+        let shuffledList = [];
+        let isShuffling = false;
+
+        // Web Audio API context for sound effects
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // Generate synthetic beeps for draw feedback
+        function playBeep(freq, type, duration) {
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type || 'sine';
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (e) {
+                // Ignore audio fails (like browsers blocking autoplay)
+            }
+        }
+
+        // Letter progression formula: 1 -> A, 26 -> Z, 27 -> AA, 28 -> AB...
+        // 1-based index
+        function getLetterHeader(index) {
+            let label = "";
+            let temp = index;
+            while (temp > 0) {
+                let modulo = (temp - 1) % 26;
+                label = String.fromCharCode(65 + modulo) + label;
+                temp = Math.floor((temp - modulo) / 26);
+            }
+            return label;
+        }
+
+        // Toast message instead of browser alert
+        function showMessage(msg, type = "warning") {
+            const container = document.getElementById('custom-message');
+            const text = document.getElementById('message-text');
+            text.innerText = msg;
+            container.classList.remove('hidden');
+            setTimeout(() => {
+                container.classList.add('hidden');
+            }, 4000);
+        }
+
+        // Switch modes between auto letter generation & custom input
+        function switchMode(mode) {
+            currentMode = mode;
+            const excelBtn = document.getElementById('mode-excel-btn');
+            const customBtn = document.getElementById('mode-custom-btn');
+            const excelGroup = document.getElementById('excel-settings-group');
+            const customGroup = document.getElementById('custom-settings-group');
+
+            if (mode === 'excel') {
+                excelBtn.className = "py-2 text-sm font-medium rounded-md transition-all bg-violet-600 text-white";
+                customBtn.className = "py-2 text-sm font-medium rounded-md transition-all text-slate-400 hover:text-slate-200";
+                excelGroup.classList.remove('hidden');
+                customGroup.classList.add('hidden');
+            } else {
+                customBtn.className = "py-2 text-sm font-medium rounded-md transition-all bg-violet-600 text-white";
+                excelBtn.className = "py-2 text-sm font-medium rounded-md transition-all text-slate-400 hover:text-slate-200";
+                excelGroup.classList.add('hidden');
+                customGroup.classList.remove('hidden');
+                handleCustomInput();
+            }
+            generateInitialList();
+        }
+
+        // Validate count limits
+        function handleTotalCountChange() {
+            let val = parseInt(document.getElementById('total-count').value);
+            if (isNaN(val) || val < 1) val = 1;
+            if (val > 1000) {
+                val = 1000;
+                document.getElementById('total-count').value = 1000;
+                showMessage("為了保持畫面渲染順暢，自動生成上限設為 1000 名成員哦！");
+            }
+            
+            // Adjust label text hint (e.g. A ~ AA)
+            const rangeText = document.getElementById('excel-range-text');
+            rangeText.innerText = `A ~ ${getLetterHeader(val)}`;
+
+            // Adjust draw count max
+            const drawInput = document.getElementById('draw-count');
+            const maxIndicator = document.getElementById('draw-max-indicator');
+            maxIndicator.innerText = `上限：${val}`;
+            drawInput.max = val;
+            if (parseInt(drawInput.value) > val) {
+                drawInput.value = val;
+            }
+
+            generateInitialList();
+        }
+
+        function handleCustomInput() {
+            const text = document.getElementById('custom-list-input').value;
+            // Filter empty lines
+            const names = text.split('\n').map(n => n.trim()).filter(n => n !== '');
+            const count = names.length;
+            
+            document.getElementById('custom-count-preview').innerText = `偵測到：${count} 人`;
+
+            const drawInput = document.getElementById('draw-count');
+            const maxIndicator = document.getElementById('draw-max-indicator');
+            maxIndicator.innerText = `上限：${count > 0 ? count : 1}`;
+            drawInput.max = count > 0 ? count : 1;
+            if (parseInt(drawInput.value) > count && count > 0) {
+                drawInput.value = count;
+            }
+
+            generateInitialList();
+        }
+
+        function validateDrawCount() {
+            const drawInput = document.getElementById('draw-count');
+            let drawVal = parseInt(drawInput.value);
+            const maxVal = currentMode === 'excel' ? 
+                parseInt(document.getElementById('total-count').value) : 
+                document.getElementById('custom-list-input').value.split('\n').map(n => n.trim()).filter(n => n !== '').length;
+
+            const finalMax = maxVal > 0 ? maxVal : 1;
+
+            if (isNaN(drawVal) || drawVal < 1) {
+                drawInput.value = 1;
+            } else if (drawVal > finalMax) {
+                drawInput.value = finalMax;
+                showMessage(`抽取人數不能超過目前名單總人數（${finalMax}人）！`);
+            }
+            
+            document.getElementById('winner-count-header').innerText = document.getElementById('draw-count').value;
+        }
+
+        // Build list based on configuration
+        function generateInitialList() {
+            if (isShuffling) return;
+            currentList = [];
+            
+            if (currentMode === 'excel') {
+                const val = parseInt(document.getElementById('total-count').value) || 26;
+                for (let i = 1; i <= val; i++) {
+                    currentList.push({
+                        id: i,
+                        name: getLetterHeader(i)
+                    });
+                }
+            } else {
+                const text = document.getElementById('custom-list-input').value;
+                const names = text.split('\n').map(n => n.trim()).filter(n => n !== '');
+                names.forEach((name, idx) => {
+                    currentList.push({
+                        id: idx + 1,
+                        name: name
+                    });
+                });
+            }
+
+            shuffledList = []; // clear previous results
+            updateUI();
+        }
+
+        // Render current pool and initial state
+        function updateUI() {
+            const totalBadge = document.getElementById('total-badge');
+            const sequenceTitle = document.getElementById('sequence-title');
+            const poolContainer = document.getElementById('pool-container');
+            const winnersContainer = document.getElementById('winners-container');
+            const drawCount = parseInt(document.getElementById('draw-count').value) || 5;
+
+            totalBadge.innerText = `共 ${currentList.length} 人`;
+            
+            if (shuffledList.length === 0) {
+                // Pre-draw state: Show original elements
+                sequenceTitle.innerHTML = `名單池總覽 ($N_{total} = ${currentList.length}$)`;
+                document.getElementById('status-badge').innerText = "待抽籤";
+                document.getElementById('status-badge').className = "px-3 py-1 bg-slate-800 text-slate-400 rounded-full text-xs font-semibold uppercase tracking-wider";
+                document.getElementById('winner-count-header').innerText = drawCount;
+
+                poolContainer.innerHTML = '';
+                currentList.forEach(item => {
+                    const el = document.createElement('div');
+                    el.className = "bg-slate-800/60 border border-slate-700/50 rounded-lg p-2 text-center text-xs font-mono text-slate-300 hover:border-violet-500/50 transition-colors";
+                    el.innerText = item.name;
+                    poolContainer.appendChild(el);
+                });
+
+                // Set placeholder for winners
+                winnersContainer.innerHTML = `
+                    <div class="col-span-full text-center text-slate-500 py-8 italic text-sm">
+                        點擊左側「開始隨機抽籤」按鈕揭曉得獎者！
+                    </div>
+                `;
+            } else {
+                // Post-draw state: Show randomized pool with rank
+                sequenceTitle.innerHTML = `隨機完整順序排序結果`;
+                document.getElementById('status-badge').innerText = "抽籤完成";
+                document.getElementById('status-badge').className = "px-3 py-1 bg-emerald-500/20 text-emerald-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-emerald-500/30";
+
+                // 1. Show winners (first drawCount items)
+                winnersContainer.innerHTML = '';
+                const winners = shuffledList.slice(0, drawCount);
+
+                winners.forEach((item, idx) => {
+                    const el = document.createElement('div');
+                    // Style differently for top 3
+                    let cardStyle = "bg-slate-800/80 border-slate-700";
+                    let rankBadge = "bg-slate-700 text-slate-200";
+                    let textStyle = "text-white";
+
+                    if (idx === 0) {
+                        cardStyle = "bg-gradient-to-br from-yellow-500/20 to-amber-600/20 border-yellow-500/50 shadow-lg shadow-yellow-500/5";
+                        rankBadge = "bg-gradient-to-r from-yellow-500 to-amber-500 text-slate-950 font-bold";
+                        textStyle = "text-yellow-200 font-bold text-lg";
+                    } else if (idx === 1) {
+                        cardStyle = "bg-gradient-to-br from-slate-300/20 to-slate-400/20 border-slate-400/50 shadow-lg shadow-slate-400/5";
+                        rankBadge = "bg-gradient-to-r from-slate-300 to-slate-400 text-slate-950 font-bold";
+                        textStyle = "text-slate-100 font-bold text-base";
+                    } else if (idx === 2) {
+                        cardStyle = "bg-gradient-to-br from-amber-600/20 to-amber-700/20 border-amber-600/50 shadow-lg shadow-amber-600/5";
+                        rankBadge = "bg-gradient-to-r from-amber-600 to-amber-700 text-slate-950 font-bold";
+                        textStyle = "text-amber-200 font-semibold";
+                    }
+
+                    el.className = `${cardStyle} border rounded-xl p-4 flex flex-col items-center justify-center text-center relative overflow-hidden transition-all duration-500 hover:-translate-y-1 transform`;
+                    el.innerHTML = `
+                        <span class="${rankBadge} absolute top-2 left-2 text-[10px] w-5 h-5 flex items-center justify-center rounded-full">
+                            ${idx + 1}
+                        </span>
+                        <div class="mt-2 ${textStyle} truncate max-w-full font-mono">${item.name}</div>
+                        <div class="text-[10px] text-slate-500 mt-1">順位 ${idx + 1}</div>
+                    `;
+                    winnersContainer.appendChild(el);
+                });
+
+                // 2. Show complete list below
+                poolContainer.innerHTML = '';
+                shuffledList.forEach((item, idx) => {
+                    const el = document.createElement('div');
+                    const isWinner = idx < drawCount;
+                    const itemStyle = isWinner 
+                        ? "bg-violet-950/40 border-violet-500/30 text-violet-300 font-medium" 
+                        : "bg-slate-800/40 border-slate-700/40 text-slate-400";
+                    
+                    el.className = `${itemStyle} border rounded-lg p-2 flex items-center justify-between text-xs font-mono`;
+                    el.innerHTML = `
+                        <span class="text-slate-500 text-[10px]">${idx + 1}</span>
+                        <span class="truncate max-w-[80%]">${item.name}</span>
+                    `;
+                    poolContainer.appendChild(el);
+                });
+            }
+        }
+
+        // Shuffle logic with animation
+        function startLottery() {
+            if (isShuffling) return;
+            if (currentList.length === 0) {
+                showMessage(currentMode === 'excel' ? "名單不可為空！" : "自訂名單內沒有可抽選的成員，請先輸入名單。");
+                return;
+            }
+
+            initAudio();
+            isShuffling = true;
+            document.getElementById('start-btn').disabled = true;
+            document.getElementById('status-badge').innerText = "洗牌中...";
+            document.getElementById('status-badge').className = "px-3 py-1 bg-yellow-500/20 text-yellow-400 rounded-full text-xs font-semibold uppercase tracking-wider border border-yellow-500/30";
+
+            const winnersContainer = document.getElementById('winners-container');
+            const drawCount = parseInt(document.getElementById('draw-count').value) || 5;
+
+            // Simple visual shuffling indicator
+            winnersContainer.innerHTML = `
+                <div class="col-span-full flex flex-col items-center justify-center gap-3 py-10">
+                    <div class="w-10 h-10 border-4 border-violet-500 border-t-transparent rounded-full animate-spin"></div>
+                    <p class="text-sm text-violet-400 font-medium animate-pulse">正在打亂順序並抽選名單...</p>
+                </div>
+            `;
+
+            let shuffleCount = 0;
+            const maxShuffles = 15;
+            const intervalTime = 120;
+
+            // Shuffling loop (simulation)
+            const interval = setInterval(() => {
+                // Play rhythmic retro shuffle noise
+                playBeep(220 + (shuffleCount * 40), 'triangle', 0.05);
+
+                // Show random glimpses of participants to make it exciting
+                const tempShuffle = [...currentList].sort(() => Math.random() - 0.5);
+                winnersContainer.innerHTML = '';
+                
+                // Show mock dynamic winners
+                const peekCount = Math.min(drawCount, 5); 
+                for (let i = 0; i < peekCount; i++) {
+                    if (tempShuffle[i]) {
+                        const mockItem = document.createElement('div');
+                        mockItem.className = "bg-slate-800/80 border border-slate-700/50 rounded-xl p-4 flex flex-col items-center justify-center text-center shuffling";
+                        mockItem.innerHTML = `
+                            <span class="bg-slate-700 text-slate-300 absolute top-2 left-2 text-[10px] w-5 h-5 flex items-center justify-center rounded-full">?</span>
+                            <div class="text-slate-400 font-mono blur-[1px]">${tempShuffle[i].name}</div>
+                        `;
+                        winnersContainer.appendChild(mockItem);
+                    }
+                }
+
+                shuffleCount++;
+                if (shuffleCount >= maxShuffles) {
+                    clearInterval(interval);
+                    finalizeDraw();
+                }
+            }, intervalTime);
+        }
+
+        // Finalize drawing and show final UI
+        function finalizeDraw() {
+            // Fisher-Yates Shuffle Algorithm
+            const array = [...currentList];
+            for (let i = array.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [array[i], array[j]] = [array[j], array[i]];
+            }
+
+            shuffledList = array;
+
+            // Success audio effect
+            setTimeout(() => playBeep(523.25, 'sine', 0.15), 50); // C5
+            setTimeout(() => playBeep(659.25, 'sine', 0.15), 180); // E5
+            setTimeout(() => playBeep(783.99, 'sine', 0.3), 300); // G5
+
+            isShuffling = false;
+            document.getElementById('start-btn').disabled = false;
+            updateUI();
+        }
+
+        function resetAll() {
+            if (isShuffling) return;
+            shuffledList = [];
+            
+            if (currentMode === 'custom') {
+                document.getElementById('custom-list-input').value = '';
+                document.getElementById('custom-count-preview').innerText = '偵測到：0 人';
+            } else {
+                document.getElementById('total-count').value = '26';
+            }
+
+            document.getElementById('draw-count').value = '5';
+            
+            handleTotalCountChange();
+            generateInitialList();
+            showMessage("已重置所有參數與抽籤結果！", "info");
+        }
+
+        // Initialize App on load
+        window.onload = function() {
+            generateInitialList();
+            validateDrawCount();
+        }
+    </script>
+</body>
+</html>
